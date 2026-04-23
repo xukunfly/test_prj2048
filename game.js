@@ -19,10 +19,47 @@ let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
 let hasWon = false;
 let winAcknowledged = false;
 let gameOver = false;
-let lastSpawn = null;
+let nextTileId = 1;
+let lastSpawnId = null;
+let tileNodes = new Map();
+
+function createTile(value) {
+  return {
+    id: nextTileId++,
+    value,
+    merged: false,
+  };
+}
 
 function createEmptyBoard() {
-  return Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+  return Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+}
+
+function boardHasMoves(current) {
+  for (let row = 0; row < SIZE; row += 1) {
+    for (let col = 0; col < SIZE; col += 1) {
+      const tile = current[row][col];
+      if (!tile) {
+        return true;
+      }
+      if (col < SIZE - 1 && tile.value === current[row][col + 1]?.value) {
+        return true;
+      }
+      if (row < SIZE - 1 && tile.value === current[row + 1][col]?.value) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function getTransform(row, col) {
+  const boardWidth = boardEl.getBoundingClientRect().width;
+  const gap = parseFloat(getComputedStyle(boardEl).getPropertyValue("--gap")) || 12;
+  const tileSize = (boardWidth - gap * (SIZE + 1)) / SIZE;
+  const x = gap + col * (tileSize + gap);
+  const y = gap + row * (tileSize + gap);
+  return { x, y, tileSize };
 }
 
 function initCells() {
@@ -68,30 +105,12 @@ function updateStatus(message) {
   statusEl.textContent = message;
 }
 
-function boardHasMoves(current) {
-  for (let row = 0; row < SIZE; row += 1) {
-    for (let col = 0; col < SIZE; col += 1) {
-      const value = current[row][col];
-      if (!value) {
-        return true;
-      }
-      if (col < SIZE - 1 && value === current[row][col + 1]) {
-        return true;
-      }
-      if (row < SIZE - 1 && value === current[row + 1][col]) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 function spawnTile() {
   const empties = [];
 
   for (let row = 0; row < SIZE; row += 1) {
     for (let col = 0; col < SIZE; col += 1) {
-      if (board[row][col] === 0) {
+      if (!board[row][col]) {
         empties.push([row, col]);
       }
     }
@@ -102,59 +121,77 @@ function spawnTile() {
   }
 
   const [row, col] = empties[Math.floor(Math.random() * empties.length)];
-  board[row][col] = Math.random() < 0.9 ? 2 : 4;
-  lastSpawn = { row, col };
+  const tile = createTile(Math.random() < 0.9 ? 2 : 4);
+  board[row][col] = tile;
+  lastSpawnId = tile.id;
   return true;
 }
 
-function getTransform(row, col) {
-  const boardWidth = boardEl.getBoundingClientRect().width;
-  const gap = parseFloat(getComputedStyle(boardEl).getPropertyValue("--gap")) || 12;
-  const tileSize = (boardWidth - gap * (SIZE + 1)) / SIZE;
-  const x = col * (tileSize + gap);
-  const y = row * (tileSize + gap);
-  return { x, y, tileSize };
+function buildTileElement(tile) {
+  const node = document.createElement("div");
+  node.className = "tile";
+  node.dataset.value = String(tile.value);
+  node.dataset.tileId = String(tile.id);
+  node.setAttribute("role", "gridcell");
+  node.setAttribute("aria-label", `数字 ${tile.value}`);
+  node.innerHTML = `<span>${tile.value}</span>`;
+  tileNodes.set(tile.id, node);
+  return node;
+}
+
+function positionTileElement(node, row, col, tileSize) {
+  const { x, y } = getTransform(row, col);
+  node.style.width = `${tileSize}px`;
+  node.style.height = `${tileSize}px`;
+  node.style.transform = `translate(${x}px, ${y}px)`;
 }
 
 function render() {
   syncCellLayer();
 
-  const prevTileLayer = boardEl.querySelector(".tile-layer");
-  if (prevTileLayer) {
-    prevTileLayer.remove();
+  const tileLayer = boardEl.querySelector(".tile-layer") || document.createElement("div");
+  if (!tileLayer.parentNode) {
+    tileLayer.className = "tile-layer";
+    boardEl.appendChild(tileLayer);
   }
 
-  const tileLayer = document.createElement("div");
-  tileLayer.className = "tile-layer";
+  const nextIds = new Set();
+  const tileSize = (() => {
+    const boardWidth = boardEl.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(boardEl).getPropertyValue("--gap")) || 12;
+    return (boardWidth - gap * (SIZE + 1)) / SIZE;
+  })();
 
   for (let row = 0; row < SIZE; row += 1) {
     for (let col = 0; col < SIZE; col += 1) {
-      const value = board[row][col];
-      if (!value) {
+      const tile = board[row][col];
+      if (!tile) {
         continue;
       }
 
-      const tile = document.createElement("div");
-      tile.className = "tile";
-      tile.dataset.value = String(value);
-      tile.setAttribute("role", "gridcell");
-      tile.setAttribute("aria-label", `数字 ${value}`);
-      tile.innerHTML = `<span>${value}</span>`;
-
-      const { x, y, tileSize } = getTransform(row, col);
-      tile.style.width = `${tileSize}px`;
-      tile.style.height = `${tileSize}px`;
-      tile.style.transform = `translate(${x}px, ${y}px)`;
-
-      if (lastSpawn && lastSpawn.row === row && lastSpawn.col === col) {
-        tile.classList.add("is-new");
+      nextIds.add(tile.id);
+      let node = tileNodes.get(tile.id);
+      if (!node) {
+        node = buildTileElement(tile);
       }
 
-      tileLayer.appendChild(tile);
+      node.dataset.value = String(tile.value);
+      node.setAttribute("aria-label", `数字 ${tile.value}`);
+      node.innerHTML = `<span>${tile.value}</span>`;
+      node.classList.toggle("is-new", tile.id === lastSpawnId);
+      node.classList.toggle("is-merged", Boolean(tile.merged));
+      positionTileElement(node, row, col, tileSize);
+      tileLayer.appendChild(node);
     }
   }
 
-  boardEl.appendChild(tileLayer);
+  for (const [id, node] of tileNodes.entries()) {
+    if (!nextIds.has(id)) {
+      node.remove();
+      tileNodes.delete(id);
+    }
+  }
+
   updateScoreboard();
 
   const canContinue = boardHasMoves(board);
@@ -182,17 +219,22 @@ function render() {
     overlayEl.classList.add("hidden");
     overlayEl.setAttribute("aria-hidden", "true");
   }
-}
 
-function handleOverlayAction() {
-  if (hasWon && !winAcknowledged && boardHasMoves(board)) {
-    winAcknowledged = true;
-    updateStatus("继续挑战已开启，下一步仍然可以移动。");
-    render();
-    return;
-  }
-
-  resetGame();
+  requestAnimationFrame(() => {
+    tileLayer.querySelectorAll(".tile").forEach((tile) => {
+      tile.classList.remove("is-new");
+      tile.classList.remove("is-merged");
+    });
+    for (let row = 0; row < SIZE; row += 1) {
+      for (let col = 0; col < SIZE; col += 1) {
+        const tile = board[row][col];
+        if (tile) {
+          tile.merged = false;
+        }
+      }
+    }
+    lastSpawnId = null;
+  });
 }
 
 function resetGame() {
@@ -201,25 +243,32 @@ function resetGame() {
   hasWon = false;
   winAcknowledged = false;
   gameOver = false;
-  lastSpawn = null;
+  lastSpawnId = null;
+  nextTileId = 1;
+  tileNodes.forEach((node) => node.remove());
+  tileNodes = new Map();
   spawnTile();
   spawnTile();
   updateStatus("新的棋盘已经打开，准备开始合并。");
   render();
 }
 
-function mergeLine(values) {
-  const filtered = values.filter((value) => value !== 0);
+function mergeLine(line) {
+  const tiles = line.filter(Boolean);
   const merged = [];
   let gained = 0;
+  let moved = false;
 
-  for (let i = 0; i < filtered.length; i += 1) {
-    const current = filtered[i];
-    const next = filtered[i + 1];
-    if (current === next) {
-      const doubled = current * 2;
-      merged.push(doubled);
-      gained += doubled;
+  for (let i = 0; i < tiles.length; i += 1) {
+    const current = tiles[i];
+    const next = tiles[i + 1];
+
+    if (next && current.value === next.value) {
+      const mergedTile = createTile(current.value * 2);
+      mergedTile.merged = true;
+      merged.push(mergedTile);
+      gained += mergedTile.value;
+      moved = true;
       i += 1;
     } else {
       merged.push(current);
@@ -227,10 +276,17 @@ function mergeLine(values) {
   }
 
   while (merged.length < SIZE) {
-    merged.push(0);
+    merged.push(null);
   }
 
-  return { line: merged, gained };
+  for (let i = 0; i < SIZE; i += 1) {
+    if (merged[i] !== line[i]) {
+      moved = true;
+      break;
+    }
+  }
+
+  return { line: merged, gained, moved };
 }
 
 function move(direction) {
@@ -243,44 +299,35 @@ function move(direction) {
   let gainedTotal = 0;
   const nextBoard = createEmptyBoard();
 
-  const readLine = (index) => {
-    if (direction === "left") {
-      return board[index];
-    }
-    if (direction === "right") {
-      return [...board[index]].reverse();
-    }
-    if (direction === "up") {
-      return board.map((row) => row[index]);
-    }
-    return board.map((row) => row[index]).reverse();
-  };
+  for (let row = 0; row < SIZE; row += 1) {
+    const sourceLine = [];
 
-  const writeLine = (index, line) => {
-    if (direction === "left") {
-      nextBoard[index] = line;
-      return;
+    for (let col = 0; col < SIZE; col += 1) {
+      if (direction === "left") {
+        sourceLine.push(board[row][col]);
+      } else if (direction === "right") {
+        sourceLine.push(board[row][SIZE - 1 - col]);
+      } else if (direction === "up") {
+        sourceLine.push(board[col][row]);
+      } else {
+        sourceLine.push(board[SIZE - 1 - col][row]);
+      }
     }
-    if (direction === "right") {
-      nextBoard[index] = [...line].reverse();
-      return;
-    }
-    if (direction === "up") {
-      line.forEach((value, row) => {
-        nextBoard[row][index] = value;
-      });
-      return;
-    }
-    [...line].reverse().forEach((value, row) => {
-      nextBoard[row][index] = value;
-    });
-  };
 
-  for (let i = 0; i < SIZE; i += 1) {
-    const line = readLine(i);
-    const { line: mergedLine, gained } = mergeLine(line);
+    const { line, gained, moved: lineMoved } = mergeLine(sourceLine);
     gainedTotal += gained;
-    writeLine(i, mergedLine);
+    moved = moved || lineMoved;
+    for (let col = 0; col < SIZE; col += 1) {
+      if (direction === "left") {
+        nextBoard[row][col] = line[col];
+      } else if (direction === "right") {
+        nextBoard[row][SIZE - 1 - col] = line[col];
+      } else if (direction === "up") {
+        nextBoard[col][row] = line[col];
+      } else {
+        nextBoard[SIZE - 1 - col][row] = line[col];
+      }
+    }
   }
 
   for (let row = 0; row < SIZE; row += 1) {
@@ -301,10 +348,11 @@ function move(direction) {
   bestScore = Math.max(bestScore, score);
   localStorage.setItem(STORAGE_KEY, String(bestScore));
 
-  if (board.flat().includes(2048)) {
+  if (board.some((row) => row.some((tile) => tile && tile.value === 2048))) {
     hasWon = true;
   }
 
+  lastSpawnId = null;
   spawnTile();
   gameOver = !boardHasMoves(board);
   render();
@@ -333,6 +381,17 @@ function handleKeydown(event) {
 
   event.preventDefault();
   move(direction);
+}
+
+function handleOverlayAction() {
+  if (hasWon && !winAcknowledged && boardHasMoves(board)) {
+    winAcknowledged = true;
+    updateStatus("继续挑战已开启，下一步仍然可以移动。");
+    render();
+    return;
+  }
+
+  resetGame();
 }
 
 function setupControls() {
