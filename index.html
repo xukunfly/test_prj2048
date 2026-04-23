@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>2048 | 轻盈棋盘</title>
+    <meta
+      name="description"
+      content="一个排版规整、支持键盘和鼠标操作的 2048 网页小游戏。"
+    />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="hero">
+        <div>
+          <p class="eyebrow">Number Puzzle</p>
+          <h1>2048</h1>
+          <p class="lede">
+            用键盘方向键、WASD，或者点击下方按钮移动方块。合并相同数字，冲向 2048。
+          </p>
+        </div>
+
+        <div class="scoreboard" aria-label="分数面板">
+          <article class="score-card">
+            <span>当前分数</span>
+            <strong id="score">0</strong>
+          </article>
+          <article class="score-card">
+            <span>最高分</span>
+            <strong id="best-score">0</strong>
+          </article>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="toolbar">
+          <button class="action primary" id="new-game" type="button">新游戏</button>
+          <button class="action" id="restart" type="button">重新开始</button>
+          <p class="status" id="status" aria-live="polite">准备好了，开始合并吧。</p>
+        </div>
+
+        <div class="board-wrap">
+          <div class="board" id="board" aria-label="2048 游戏棋盘" role="grid"></div>
+          <div class="overlay hidden" id="overlay" aria-hidden="true">
+            <div class="overlay-card">
+              <p id="overlay-title">游戏结束</p>
+              <span id="overlay-copy">你还可以再试一次，继续刷新最佳分数。</span>
+              <button class="action primary" id="overlay-restart" type="button">再来一局</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls" aria-label="鼠标控制区">
+          <div class="control-row">
+            <span></span>
+            <button class="pad" data-dir="up" type="button" aria-label="上移">▲</button>
+            <span></span>
+          </div>
+          <div class="control-row">
+            <button class="pad" data-dir="left" type="button" aria-label="左移">◀</button>
+            <button class="pad center" type="button" aria-hidden="true" tabindex="-1">2048</button>
+            <button class="pad" data-dir="right" type="button" aria-label="右移">▶</button>
+          </div>
+          <div class="control-row">
+            <span></span>
+            <button class="pad" data-dir="down" type="button" aria-label="下移">▼</button>
+            <span></span>
+          </div>
+        </div>
+
+        <p class="footnote">
+          操作提示：方向键 / WASD 可玩，点击棋盘下方按钮也可以移动。刷新页面会保留最高分。
+        </p>
+      </section>
+    </main>
+
+    <script src="./game.js"></script>
+  </body>
+</html>
